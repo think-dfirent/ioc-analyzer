@@ -2,6 +2,13 @@
 
 All notable changes for users of `ioc-analyzer`. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [Semantic Versioning](https://semver.org/) — below 1.0, the public interface (command and flags, exit codes, JSON fields, setting names) may still change, and every such change is listed here.
 
+## [Unreleased]
+
+### Added
+
+- IP reports show AbuseIPDB hostnames, the top report categories and the 8 newest user reports.
+- `--json`: `network_context.hostnames`, `abuseipdb.categories` and `abuseipdb.reports` (every report AbuseIPDB sends, usually up to 100 per IP, so output for IPs is larger).
+
 ## [0.1.0] - 2026-11-03
 
 First release. Changes are listed against the earlier, unpackaged source version.

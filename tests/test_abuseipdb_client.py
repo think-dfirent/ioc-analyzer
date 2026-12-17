@@ -101,6 +101,7 @@ def test_lookup_sends_key_ip_and_settings(client, fake_get, abuse_payload):
     assert calls[0]["timeout"] == 5
     assert calls[0]["params"]["maxAgeInDays"] == 90
     assert calls[0]["params"]["ipAddress"] == "118.25.6.39"
+    assert "verbose" in calls[0]["params"]  # without it AbuseIPDB omits the reports
 
 
 def test_lookup_returns_parsed_result(client, fake_get, abuse_payload):
@@ -190,3 +191,28 @@ def test_abuse_ipdb_retries_server_error(monkeypatch, client, abuse_payload, clo
     assert client.lookup("118.25.6.39")["abuse_confidence"] == 100
     assert outcomes == []
     assert clock.sleeps == [1.0]
+
+
+def test_lookup_parses_user_reports(client, fake_get, abuse_payload):
+    abuse_payload["data"]["hostnames"] = ["host.example"]
+    fake_get(FakeResponse(200, abuse_payload))
+    result = client.lookup("118.25.6.39")
+    assert result["hostnames"] == ["host.example"]
+    [report] = result["reports"]
+    assert report["reported_at"] == "2018-12-20T20:55:14+00:00"
+    assert report["reporter_country"] == "US"
+    assert report["categories"] == ["Brute-Force", "SSH"]
+    assert "Invalid user oracle" in report["comment"]
+
+
+def test_lookup_without_reports_is_none_not_empty(client, fake_get, abuse_payload):
+    del abuse_payload["data"]["reports"]
+    fake_get(FakeResponse(200, abuse_payload))
+    assert client.lookup("118.25.6.39")["reports"] is None
+
+
+def test_parse_reports_sorts_newest_first_and_keeps_unknown_categories():
+    old = {"reportedAt": "2026-01-01T00:00:00+00:00", "categories": [99]}
+    new = {"reportedAt": "2026-02-01T00:00:00+00:00", "categories": [14]}
+    reports = abuseipdb.parse_reports([old, new])
+    assert [r["categories"] for r in reports] == [["Port Scan"], ["Category 99"]]

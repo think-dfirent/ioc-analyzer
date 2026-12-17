@@ -271,3 +271,28 @@ def test_normalize_file_with_missing_optional_data():
 def test_format_timestamp():
     assert format_timestamp(1609459200) == "2021-01-01 00:00 UTC"
     assert format_timestamp(None) is None
+
+
+def test_normalize_ip_counts_report_categories():
+    reports = [
+        {"categories": ["SSH"]},
+        {"categories": ["Port Scan", "SSH"]},
+    ]
+    abuse_result = {"hostnames": ["host.example"], "reports": reports}
+
+    result = normalize_ip_result(None, abuse_result, "203.0.113.7")
+
+    assert result["network_context"]["hostnames"] == ["host.example"]
+    assert result["abuseipdb"]["reports"] == reports
+    assert result["abuseipdb"]["categories"] == [
+        {"name": "SSH", "count": 2},
+        {"name": "Port Scan", "count": 1},
+    ]
+
+
+def test_normalize_ip_missing_reports_stay_none():
+    result = normalize_ip_result(None, {"total_reports": 3}, "203.0.113.7")
+
+    assert result["abuseipdb"]["reports"] is None
+    assert result["abuseipdb"]["categories"] is None
+    assert result["network_context"]["hostnames"] is None
