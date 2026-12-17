@@ -3,6 +3,7 @@ No calls or exit code here"""
 
 import os
 import sys
+from datetime import UTC, datetime
 
 COLORS = {
     "heading": "1;36",
@@ -48,6 +49,9 @@ def color_text(value, color, stream=None):
 
 
 UNKNOWN = "Unknown"
+MAX_REPORTS_SHOWN = 8
+MAX_CATEGORIES_SHOWN = 5
+MAX_COMMENT_LENGTH = 90
 
 
 def show(value, template="{}"):
@@ -60,6 +64,38 @@ def show(value, template="{}"):
     if value is None or value == "":
         return UNKNOWN
     return template.format(value)
+
+
+def clean_text(value):
+    """Make text written by strangers (report comments, hostnames) safe to print.
+
+    Anyone can file an AbuseIPDB report, so a comment may hold terminal escape
+    codes that recolor or rewrite the analyst's screen. Those are dropped, line
+    breaks become spaces, and characters the output can't encode become "?".
+    """
+    text = " ".join(str(value).split())
+    text = "".join(char for char in text if char.isprintable())
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    return text.encode(encoding, "replace").decode(encoding)
+
+
+def shorten(text, limit=MAX_COMMENT_LENGTH):
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def show_list(values):
+    """Like show(), for lists: None is missing, an empty list is a real answer."""
+    if values is None:
+        return UNKNOWN
+    return ", ".join(values) or "-"
+
+
+def show_report_time(timestamp):
+    """ISO timestamp -> "12-17 03:54" in UTC."""
+    try:
+        return datetime.fromisoformat(timestamp).astimezone(UTC).strftime("%m-%d %H:%M")
+    except (TypeError, ValueError):
+        return UNKNOWN
 
 
 def print_section(title):
@@ -118,6 +154,27 @@ def print_analysis(result):
     print(color_text("=" * 70, "muted"))
 
 
+def show_top_categories(categories):
+    if categories is None:
+        return UNKNOWN
+    top = categories[:MAX_CATEGORIES_SHOWN]
+    return show_list([f"{item['name']} ({item['count']})" for item in top])
+
+
+def print_recent_reports(reports):
+    if not reports:
+        return
+    recent = reports[:MAX_REPORTS_SHOWN]
+    print_section(f"Recent Reports ({len(recent)}/{len(reports)})")
+    for report in recent:
+        when = color_text(show_report_time(report["reported_at"]), "muted")
+        country = show(report["reporter_country"])
+        print(f"{when} {country} {show_list(report['categories'])}")
+        comment = clean_text(report["comment"] or "")
+        if comment:
+            print(f"    {shorten(comment)}")
+
+
 def print_ip_result(result):
     vt = result["virustotal"]
     abuse = result["abuseipdb"]
@@ -142,6 +199,8 @@ def print_ip_result(result):
         print(f"Reports        : {show(abuse['total_reports'])}")
         print(f"Reporters      : {show(abuse['distinct_reporters'])}")
         print(f"Last reported  : {show(abuse['last_reported'])}")
+        print(f"Top categories : {show_top_categories(abuse['categories'])}")
+        print_recent_reports(abuse["reports"])
 
     print_section("Network Context")
     print(f"Country        : {show(context['country'])}")
@@ -150,6 +209,10 @@ def print_ip_result(result):
     print(f"Network        : {show(context['network'])}")
     print(f"Usage          : {show(context['usage_type'])}")
     print(f"Domain         : {show(context['domain'])}")
+    hostnames = context["hostnames"]
+    if hostnames is not None:
+        hostnames = [clean_text(name) for name in hostnames]
+    print(f"Hostname(s)    : {show_list(hostnames)}")
     print(
         f"Tor            : "
         f"{UNKNOWN if context['is_tor'] is None else 'Yes' if context['is_tor'] else 'No'}"

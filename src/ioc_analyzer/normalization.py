@@ -1,4 +1,5 @@
 # normalization
+from collections import Counter
 from datetime import UTC, datetime
 
 
@@ -7,6 +8,14 @@ def format_timestamp(timestamp):
         return None
 
     return datetime.fromtimestamp(timestamp, tz=UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+def count_categories(reports):
+    """Categories across the user reports, most common first."""
+    if reports is None:
+        return None
+    counts = Counter(name for report in reports for name in report["categories"])
+    return [{"name": name, "count": count} for name, count in counts.most_common()]
 
 
 def normalize_ip_result(vt_result, abuse_result, indicator=None, vt_status=None):
@@ -37,6 +46,8 @@ def normalize_ip_result(vt_result, abuse_result, indicator=None, vt_status=None)
                 "total_reports": abuse_result.get("total_reports"),
                 "distinct_reporters": abuse_result.get("distinct_reporters"),
                 "last_reported": abuse_result.get("last_reported_at"),
+                "categories": count_categories(abuse_result.get("reports")),
+                "reports": abuse_result.get("reports"),
             }
             if abuse_result
             else None
@@ -48,6 +59,7 @@ def normalize_ip_result(vt_result, abuse_result, indicator=None, vt_status=None)
             "network": vt_result.get("network"),
             "usage_type": abuse_result.get("usage_type"),
             "domain": abuse_result.get("domain"),
+            "hostnames": abuse_result.get("hostnames"),
             "is_tor": abuse_result.get("is_tor"),
         },
     }

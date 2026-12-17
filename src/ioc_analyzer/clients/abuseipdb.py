@@ -17,6 +17,53 @@ BASE_URL = "https://api.abuseipdb.com/api/v2/check"
 DEFAULT_TIMEOUT_SECONDS = 10
 DEFAULT_MAX_AGE_DAYS = 90
 
+# The API sends category IDs only; names are from https://www.abuseipdb.com/categories
+CATEGORY_NAMES = {
+    1: "DNS Compromise",
+    2: "DNS Poisoning",
+    3: "Fraud Orders",
+    4: "DDoS Attack",
+    5: "FTP Brute-Force",
+    6: "Ping of Death",
+    7: "Phishing",
+    8: "Fraud VoIP",
+    9: "Open Proxy",
+    10: "Web Spam",
+    11: "Email Spam",
+    12: "Blog Spam",
+    13: "VPN IP",
+    14: "Port Scan",
+    15: "Hacking",
+    16: "SQL Injection",
+    17: "Spoofing",
+    18: "Brute-Force",
+    19: "Bad Web Bot",
+    20: "Exploited Host",
+    21: "Web App Attack",
+    22: "SSH",
+    23: "IoT Targeted",
+}
+
+
+def parse_reports(reports: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+    """User reports, newest first. None means AbuseIPDB sent no report list at all."""
+    if reports is None:
+        return None
+    parsed = [
+        {
+            "reported_at": report.get("reportedAt"),
+            "reporter_country": report.get("reporterCountryCode"),
+            "categories": [
+                CATEGORY_NAMES.get(number, f"Category {number}")
+                for number in report.get("categories") or []
+            ],
+            "comment": report.get("comment"),
+        }
+        for report in reports
+    ]
+    # The API docs promise no order, so sort here (ISO timestamps sort as text).
+    return sorted(parsed, key=lambda r: r["reported_at"] or "", reverse=True)
+
 
 def parse_abuse(data: dict[str, Any]) -> dict[str, Any]:
     """Turn "data" object to a flat dict"""
@@ -33,6 +80,7 @@ def parse_abuse(data: dict[str, Any]) -> dict[str, Any]:
         "domain": data.get("domain"),
         "hostnames": data.get("hostnames"),
         "is_tor": data.get("isTor"),
+        "reports": parse_reports(data.get("reports")),
     }
     return result
 
@@ -72,7 +120,11 @@ class AbuseIPDBClient:
 
     def _fetch(self, artifact: str) -> dict[str, Any]:
         headers = {"Key": self._api_key, "Accept": "application/json"}
-        params = {"ipAddress": artifact, "maxAgeInDays": self._max_age_days}
+        params = {
+            "ipAddress": artifact,
+            "maxAgeInDays": self._max_age_days,
+            "verbose": "",  # a flag without a value: include the user reports
+        }
         try:
             response = requests.get(
                 BASE_URL, headers=headers, params=params, timeout=self._timeout
